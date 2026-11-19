@@ -1,0 +1,11 @@
+# Mediu virtual și fișiere Python compilate
+.venv/
+__pycache__/
+*.py[cod]
+
+# Fișiere generate local la rularea aplicației
+date/istoric/
+date/jurnal.txt
+
+# Fișiere de sistem macOS
+.DS_Store

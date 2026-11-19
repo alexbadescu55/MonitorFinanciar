@@ -1,0 +1,7 @@
+# Pachetele externe folosite de aplicație (versiunile minime cu care a fost verificată)
+requests>=2.32
+numpy>=2.2
+pandas>=2.3
+matplotlib>=3.10
+sympy>=1.13
+simpy>=4.1
