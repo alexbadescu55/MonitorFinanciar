@@ -5,7 +5,9 @@ Datele sunt livrate celorlalte componente ale aplicației în două forme simple
 - serie istorică: listă de dicționare cu cheile data (AAAA-LL-ZZ) și pret, ordonată cronologic.
 """
 
+import datetime
 import time
+import xml.etree.ElementTree as ET
 
 import requests
 
@@ -13,6 +15,7 @@ from aplicatie_financiara import configurare
 
 # Adresele serviciilor web interogate
 URL_YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/"
+URL_BNR = "https://curs.bnr.ro/"
 
 
 class EroareDescarcare(Exception):
@@ -51,6 +54,8 @@ class ClientApi:
         try:
             if categorie == "actiuni":
                 return self._cotatii_actiuni()
+            if categorie == "valute":
+                return self._cotatii_valute()
             raise ValueError(f"Categorie neimplementată încă: {categorie}")
         except requests.RequestException as eroare:
             # Fără conexiune sau cu o cerere refuzată, fereastra va folosi datele salvate local
@@ -62,6 +67,8 @@ class ClientApi:
         try:
             if categorie == "actiuni":
                 return self._serie_yahoo(simbol, "2y")
+            if categorie == "valute":
+                return self._istoric_valuta(simbol)
             raise ValueError(f"Categorie neimplementată încă: {categorie}")
         except requests.RequestException as eroare:
             raise EroareDescarcare(f"{simbol}: datele nu au putut fi descărcate", str(eroare))
@@ -88,6 +95,52 @@ class ClientApi:
             if preturi[pozitie] is not None:
                 valori[data_din_secunde(momente[pozitie])] = preturi[pozitie]
         return construieste_serie(valori)
+
+    # ----- Cursuri valutare: Banca Națională a României (răspuns XML) -----
+
+    def _cotatii_valute(self):
+        """Citește cursurile BNR din ultimele două zile bancare."""
+        raspuns = self._cere(URL_BNR + "nbrfxrates10days.xml")
+        cursuri = self._citeste_xml_bnr(raspuns.content)
+        zile = sorted(cursuri)
+        cursuri_curente = cursuri[zile[-1]]
+        cursuri_anterioare = cursuri[zile[-2]]
+        cotatii = []
+        for simbol in configurare.ELEMENTE["valute"]:
+            cotatie = self._cotatie(
+                "valute", simbol, cursuri_curente[simbol], cursuri_anterioare[simbol]
+            )
+            cotatii.append(cotatie)
+        return cotatii
+
+    def _istoric_valuta(self, simbol):
+        """Descarcă pentru o valută cursurile BNR din anul trecut și din anul curent."""
+        an_curent = datetime.date.today().year
+        valori = {}
+        for an in [an_curent - 1, an_curent]:
+            raspuns = self._cere(f"{URL_BNR}files/xml/years/nbrfxrates{an}.xml")
+            cursuri = self._citeste_xml_bnr(raspuns.content)
+            for data in cursuri:
+                valori[data] = cursuri[data][simbol]
+        return construieste_serie(valori)
+
+    def _citeste_xml_bnr(self, continut_xml):
+        """Extrage cursurile dintr-un document XML al BNR, sub forma {data: {valuta: curs}}."""
+        cursuri = {}
+        radacina = ET.fromstring(continut_xml)
+        for element in radacina.iter():
+            # Fiecare element „Cube” conține cursurile publicate într-o zi
+            if element.tag.endswith("Cube"):
+                cursuri_zi = {}
+                for rata in element:
+                    curs = float(rata.text)
+                    # Unele cursuri sunt publicate pentru 100 de unități (de exemplu, HUF)
+                    multiplicator = rata.get("multiplier")
+                    if multiplicator is not None:
+                        curs = curs / int(multiplicator)
+                    cursuri_zi[rata.get("currency")] = curs
+                cursuri[element.get("date")] = cursuri_zi
+        return cursuri
 
     # ----- Metode ajutătoare -----
 
