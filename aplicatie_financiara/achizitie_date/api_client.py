@@ -15,6 +15,7 @@ from aplicatie_financiara import configurare
 
 # Adresele serviciilor web interogate
 URL_YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/"
+URL_COINGECKO = "https://api.coingecko.com/api/v3/"
 URL_BNR = "https://curs.bnr.ro/"
 
 
@@ -56,7 +57,7 @@ class ClientApi:
                 return self._cotatii_actiuni()
             if categorie == "valute":
                 return self._cotatii_valute()
-            raise ValueError(f"Categorie neimplementată încă: {categorie}")
+            return self._cotatii_cripto()
         except requests.RequestException as eroare:
             # Fără conexiune sau cu o cerere refuzată, fereastra va folosi datele salvate local
             titlu = configurare.CATEGORII[categorie]
@@ -69,7 +70,7 @@ class ClientApi:
                 return self._serie_yahoo(simbol, "2y")
             if categorie == "valute":
                 return self._istoric_valuta(simbol)
-            raise ValueError(f"Categorie neimplementată încă: {categorie}")
+            return self._istoric_cripto(simbol)
         except requests.RequestException as eroare:
             raise EroareDescarcare(f"{simbol}: datele nu au putut fi descărcate", str(eroare))
 
@@ -141,6 +142,35 @@ class ClientApi:
                     cursuri_zi[rata.get("currency")] = curs
                 cursuri[element.get("date")] = cursuri_zi
         return cursuri
+
+    # ----- Criptomonede: CoinGecko (răspuns JSON) -----
+
+    def _cotatii_cripto(self):
+        """Citește prețul curent al criptomonedelor și prețul lor de acum 24 de ore."""
+        identificatori = ",".join(configurare.ID_COINGECKO.values())
+        parametri = {"vs_currency": "usd", "ids": identificatori}
+        raspuns = self._cere(URL_COINGECKO + "coins/markets", parametri)
+        monede = {}
+        for moneda in raspuns.json():
+            monede[moneda["id"]] = moneda
+        cotatii = []
+        for simbol in configurare.ELEMENTE["cripto"]:
+            moneda = monede[configurare.ID_COINGECKO[simbol]]
+            pret = moneda["current_price"]
+            pret_anterior = pret - moneda["price_change_24h"]
+            cotatii.append(self._cotatie("cripto", simbol, pret, pret_anterior))
+        return cotatii
+
+    def _istoric_cripto(self, simbol):
+        """Descarcă prețurile zilnice ale unei criptomonede din ultimul an."""
+        identificator = configurare.ID_COINGECKO[simbol]
+        parametri = {"vs_currency": "usd", "days": 365, "interval": "daily"}
+        raspuns = self._cere(f"{URL_COINGECKO}coins/{identificator}/market_chart", parametri)
+        valori = {}
+        for punct in raspuns.json()["prices"]:
+            # Fiecare punct are forma [moment în milisecunde, preț]
+            valori[data_din_secunde(punct[0] / 1000)] = punct[1]
+        return construieste_serie(valori)
 
     # ----- Metode ajutătoare -----
 
