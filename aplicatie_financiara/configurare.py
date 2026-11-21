@@ -63,3 +63,8 @@ UNITATI = {"actiuni": "Preț (USD)", "valute": "Curs (RON)", "cripto": "Preț (U
 DIRECTOR_PROIECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRECTOR_DATE = os.path.join(DIRECTOR_PROIECT, "date")
 DIRECTOR_ISTORIC = os.path.join(DIRECTOR_DATE, "istoric")
+DIRECTOR_EXEMPLE = os.path.join(DIRECTOR_DATE, "exemple")
+FISIER_JURNAL = os.path.join(DIRECTOR_DATE, "jurnal.txt")
+
+# Numărul maxim de rânduri păstrate în jurnalul de activitate
+LINII_JURNAL = 500
