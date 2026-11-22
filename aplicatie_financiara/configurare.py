@@ -59,6 +59,23 @@ ID_COINGECKO = {
 # Unitatea în care sunt exprimate prețurile din fiecare categorie
 UNITATI = {"actiuni": "Preț (USD)", "valute": "Curs (RON)", "cripto": "Preț (USD)"}
 
+# Categoriile ale căror prețuri sunt în dolari și pot fi transformate în lei
+CATEGORII_IN_DOLARI = ["actiuni", "cripto"]
+
+# Perioadele de analiză: denumirea afișată -> numărul de zile calendaristice
+PERIOADE = {
+    "1 lună": 30,
+    "3 luni": 91,
+    "6 luni": 182,
+    "1 an": 365,
+    "Tot istoricul": 36500,  # o sută de ani: acoperă orice istoric
+}
+PERIOADA_IMPLICITA = "6 luni"
+
+# Numărul de zile pe care se calculează cele două medii mobile
+FEREASTRA_SCURTA = 20
+FEREASTRA_LUNGA = 50
+
 # Directoarele și fișierele locale în care sunt păstrate datele
 DIRECTOR_PROIECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRECTOR_DATE = os.path.join(DIRECTOR_PROIECT, "date")
