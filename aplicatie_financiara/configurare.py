@@ -76,6 +76,10 @@ PERIOADA_IMPLICITA = "6 luni"
 FEREASTRA_SCURTA = 20
 FEREASTRA_LUNGA = 50
 
+# Orizonturile de predicție disponibile, în zile de tranzacționare
+ORIZONTURI = [7, 14, 30, 60, 90]
+ORIZONT_IMPLICIT = 30
+
 # Directoarele și fișierele locale în care sunt păstrate datele
 DIRECTOR_PROIECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRECTOR_DATE = os.path.join(DIRECTOR_PROIECT, "date")
