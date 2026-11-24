@@ -1,0 +1,1 @@
+"""Componenta de interfață grafică."""
