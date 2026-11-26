@@ -3,18 +3,28 @@
 import math
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from aplicatie_financiara import configurare
 from aplicatie_financiara.achizitie_date.api_client import ClientApi, EroareDescarcare
 from aplicatie_financiara.achizitie_date.stocare import Stocare
 from aplicatie_financiara.interfata_grafica import stil
+from aplicatie_financiara.interfata_grafica.formatare import text_ecuatie, text_zile
 from aplicatie_financiara.interfata_grafica.grafice import PanouGrafic
 from aplicatie_financiara.interfata_grafica.panouri import (
     PanouIndicatori,
+    PanouPredictii,
     TabelCotatii,
 )
+from aplicatie_financiara.procesare_predictie.predictor import Predictor
 from aplicatie_financiara.procesare_predictie.procesare import ProcesorDate
+
+# Mesajul afișat când predicțiile au nevoie de datele elementului ales,
+# dar ele lipsesc: fie se descarcă încă, fie nu au putut fi obținute
+MESAJ_FARA_DATE = (
+    "Datele elementului ales nu sunt afișate. "
+    "Mesajul din locul graficului arată de ce."
+)
 
 
 class FereastraPrincipala(tk.Tk):
@@ -33,6 +43,7 @@ class FereastraPrincipala(tk.Tk):
         self.client = ClientApi()
         self.stocare = Stocare()
         self.procesor = ProcesorDate()
+        self.predictor = Predictor()
         # Un singur fir de execuție suplimentar: sarcinile din fundal rulează pe rând
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.sarcini = []
@@ -45,6 +56,8 @@ class FereastraPrincipala(tk.Tk):
         self.titlu_curent = ""
         self.serie_curenta = None
         self.analiza = None
+        self.predictii = None
+        self.date_viitoare = None
 
         self._construieste_antetul()
         self._construieste_bara_de_stare()
@@ -102,7 +115,7 @@ class FereastraPrincipala(tk.Tk):
         self.panou_indicatori.pack(fill="x", pady=(10, 0))
 
     def _construieste_partea_dreapta(self, corp):
-        """Creează opțiunile de analiză și graficul."""
+        """Creează opțiunile de analiză, graficul și panoul cu predicții."""
         dreapta = ttk.Frame(corp)
         dreapta.pack(side="left", fill="both", expand=True)
 
@@ -121,6 +134,21 @@ class FereastraPrincipala(tk.Tk):
         )
         bifa.pack(side="left")
 
+        buton = ttk.Button(
+            optiuni, text="Generează predicții", style="Accent.TButton",
+            command=self._genereaza_predictii,
+        )
+        buton.pack(side="right")
+        self.lista_orizonturi = ttk.Combobox(
+            optiuni, values=configurare.ORIZONTURI, state="readonly", width=4
+        )
+        self.lista_orizonturi.set(configurare.ORIZONT_IMPLICIT)
+        self.lista_orizonturi.bind("<<ComboboxSelected>>", self._la_schimbarea_orizontului)
+        self.lista_orizonturi.pack(side="right", padx=(6, 10))
+        ttk.Label(optiuni, text="Orizont (zile):").pack(side="right")
+
+        self.panou_predictii = PanouPredictii(dreapta)
+        self.panou_predictii.pack(side="bottom", fill="x", pady=(8, 0))
         self.grafic = PanouGrafic(dreapta)
         self.grafic.pack(fill="both", expand=True)
 
@@ -145,6 +173,8 @@ class FereastraPrincipala(tk.Tk):
             self._primeste_cotatii(sarcina)
         elif sarcina["tip"] == "istoric":
             self._primeste_istoric(sarcina)
+        else:
+            self._primeste_predictii(sarcina)
 
     def _arata_starea(self, online):
         """Arată în bara de stare dacă ultima descărcare a reușit (online) sau nu (offline)."""
@@ -246,6 +276,7 @@ class FereastraPrincipala(tk.Tk):
             self.serie_curenta = None
             self.analiza = None
             self.panou_indicatori.goleste()
+            self._sterge_predictiile()
             self.grafic.afiseaza_mesaj(f"Se descarcă istoricul pentru {self.titlu_curent}…")
             self._cere_istoricul(categorie, simbol)
 
@@ -299,7 +330,8 @@ class FereastraPrincipala(tk.Tk):
             )
         zile = self.analiza["date"]
         self.panou_indicatori.afiseaza(indicatori, zile[0], zile[-1])
-        self._redeseneaza()
+        # Predicțiile vechi sunt șterse, iar graficul este redesenat cu analiza nouă
+        self._sterge_predictiile()
 
     def _la_schimbarea_perioadei(self, eveniment):
         """Când se alege altă perioadă, analiza este refăcută."""
@@ -307,13 +339,72 @@ class FereastraPrincipala(tk.Tk):
             self._afiseaza_seria()
 
     def _redeseneaza(self):
-        """Redesenează graficul cu analiza curentă."""
+        """Redesenează graficul cu analiza curentă și cu predicțiile, dacă există."""
         if self.analiza is None:
             return
         unitate = configurare.UNITATI.get(self.categorie_curenta, "Valoare")
         self.grafic.deseneaza(
-            self.titlu_curent, unitate, self.analiza, self.cu_medii.get(), None, None
+            self.titlu_curent, unitate, self.analiza, self.cu_medii.get(),
+            self.predictii, self.date_viitoare,
         )
+
+    # ----- Predicțiile -----
+
+    def _genereaza_predictii(self):
+        """Verifică orizontul ales și pornește în fundal calculul predicțiilor."""
+        if self.analiza is None:
+            messagebox.showinfo("Predicții", MESAJ_FARA_DATE, parent=self)
+            return
+        numar_zile = int(self.lista_orizonturi.get())
+        preturi = self.analiza["preturi"]
+        # Orizontul nu poate fi mai lung decât numărul de valori din perioada analizată
+        if numar_zile > len(preturi):
+            mesaj = (
+                f"Perioada aleasă conține prea puține valori ({len(preturi)}) pentru un "
+                f"orizont de {text_zile(numar_zile)}. Alegeți o perioadă mai lungă "
+                "sau un orizont mai scurt."
+            )
+            messagebox.showinfo("Predicții", mesaj, parent=self)
+            return
+        self.panou_predictii.afiseaza_mesaj("Se calculează predicțiile…")
+        viitor = self.executor.submit(self.predictor.genereaza_predictii, preturi, numar_zile)
+        sarcina = {
+            "tip": "predictii",
+            "viitor": viitor,
+            "analiza": self.analiza,
+            "numar_zile": numar_zile,
+        }
+        self._adauga_sarcina(sarcina)
+
+    def _primeste_predictii(self, sarcina):
+        """Preia predicțiile calculate în fundal și le afișează în tabel și pe grafic."""
+        # Predicțiile sunt ignorate dacă între timp s-a schimbat seria analizată
+        if sarcina["analiza"] is not self.analiza:
+            return
+        numar_zile = sarcina["numar_zile"]
+        self.panou_predictii.goleste()
+        self.predictii = sarcina["viitor"].result()
+        self.date_viitoare = self.procesor.date_viitoare(self.analiza["date"], numar_zile)
+        self.panou_predictii.afiseaza(
+            self.predictii, self.analiza["preturi"][-1], self.date_viitoare[-1], numar_zile
+        )
+        mesaj = (
+            f"{self.titlu_curent}: predicții pe {text_zile(numar_zile)} de tranzacționare "
+            f"(perioada {self.lista_perioade.get()}); {text_ecuatie(self.predictii['ecuatie'])}"
+        )
+        self.stocare.scrie_jurnal(mesaj)
+        self._redeseneaza()
+
+    def _la_schimbarea_orizontului(self, eveniment):
+        """Când se alege alt orizont, predicțiile afișate nu mai sunt valabile."""
+        self._sterge_predictiile()
+
+    def _sterge_predictiile(self):
+        """Șterge predicțiile afișate și redesenează graficul fără ele."""
+        self.predictii = None
+        self.date_viitoare = None
+        self.panou_predictii.goleste()
+        self._redeseneaza()
 
     def _inchide(self):
         """Oprește sarcinile din fundal și închide aplicația."""
