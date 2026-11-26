@@ -87,5 +87,8 @@ DIRECTOR_ISTORIC = os.path.join(DIRECTOR_DATE, "istoric")
 DIRECTOR_EXEMPLE = os.path.join(DIRECTOR_DATE, "exemple")
 FISIER_JURNAL = os.path.join(DIRECTOR_DATE, "jurnal.txt")
 
+# Cotațiile sunt actualizate automat la fiecare 5 minute (în milisecunde)
+INTERVAL_ACTUALIZARE = 5 * 60 * 1000
+
 # Numărul maxim de rânduri păstrate în jurnalul de activitate
 LINII_JURNAL = 500
