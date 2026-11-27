@@ -1,9 +1,10 @@
-"""Fereastra principală a aplicației."""
+"""Ferestrele aplicației: fereastra principală și fereastra jurnalului de activitate."""
 
 import math
+import os
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from aplicatie_financiara import configurare
 from aplicatie_financiara.achizitie_date.api_client import ClientApi, EroareDescarcare
@@ -19,12 +20,54 @@ from aplicatie_financiara.interfata_grafica.panouri import (
 from aplicatie_financiara.procesare_predictie.predictor import Predictor
 from aplicatie_financiara.procesare_predictie.procesare import ProcesorDate
 
-# Mesajul afișat când predicțiile au nevoie de datele elementului ales,
+# Mesajul afișat când predicțiile sau exportul au nevoie de datele elementului ales,
 # dar ele lipsesc: fie se descarcă încă, fie nu au putut fi obținute
 MESAJ_FARA_DATE = (
     "Datele elementului ales nu sunt afișate. "
     "Mesajul din locul graficului arată de ce."
 )
+
+
+class FereastraJurnal(tk.Toplevel):
+    """Fereastră secundară care afișează jurnalul de activitate."""
+
+    def __init__(self, parinte, stocare):
+        super().__init__(parinte)
+        self.stocare = stocare
+        self.title("Jurnal de activitate")
+        self.geometry("820x420")
+        self.configure(background=stil.FUNDAL)
+
+        butoane = ttk.Frame(self, padding=12)
+        butoane.pack(side="bottom", fill="x")
+        ttk.Button(butoane, text="Închide", command=self.destroy).pack(side="right")
+        ttk.Button(butoane, text="Reîncarcă", command=self.reincarca).pack(side="right", padx=8)
+
+        cadru = ttk.Frame(self, padding=(12, 12, 12, 0))
+        cadru.pack(fill="both", expand=True)
+        bara_derulare = ttk.Scrollbar(cadru, orient="vertical")
+        self.text = tk.Text(
+            cadru, wrap="word", font="TkFixedFont", background=stil.PANOU, foreground=stil.TEXT,
+            borderwidth=0, highlightthickness=0, padx=10, pady=8,
+        )
+        self.text.configure(yscrollcommand=bara_derulare.set)
+        bara_derulare.configure(command=self.text.yview)
+        bara_derulare.pack(side="right", fill="y")
+        self.text.pack(fill="both", expand=True)
+        self.reincarca()
+
+    def reincarca(self):
+        """Citește jurnalul din fișier și îl afișează; liniile noi sunt la sfârșit."""
+        linii = self.stocare.citeste_jurnal()
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+        if len(linii) == 0:
+            self.text.insert("end", "Jurnalul este gol.")
+        for linie in linii:
+            self.text.insert("end", linie)
+        # Textul este doar afișat, nu poate fi modificat de utilizator
+        self.text.configure(state="disabled")
+        self.text.see("end")
 
 
 class FereastraPrincipala(tk.Tk):
@@ -78,12 +121,19 @@ class FereastraPrincipala(tk.Tk):
     # ----- Construirea interfeței -----
 
     def _construieste_antetul(self):
-        """Creează antetul cu titlul aplicației și butonul de actualizare."""
+        """Creează antetul cu titlul aplicației și butoanele principale."""
         antet = ttk.Frame(self, padding=(12, 10))
         antet.pack(fill="x")
         ttk.Label(antet, text="Monitor financiar", style="Titlu.TLabel").pack(side="left")
-        buton = ttk.Button(antet, text="Actualizează datele", command=self._actualizeaza_tot)
+        # Butoanele așezate la dreapta apar de la dreapta spre stânga, în ordinea creării
+        buton = ttk.Button(antet, text="Jurnal", command=self._deschide_jurnalul)
         buton.pack(side="right")
+        buton = ttk.Button(antet, text="Exportă datele", command=self._exporta_seria)
+        buton.pack(side="right", padx=8)
+        buton = ttk.Button(antet, text="Importă date dintr-un fișier", command=self._importa_seria)
+        buton.pack(side="right")
+        buton = ttk.Button(antet, text="Actualizează datele", command=self._actualizeaza_tot)
+        buton.pack(side="right", padx=8)
 
     def _construieste_bara_de_stare(self):
         """Creează bara de jos, care arată starea conexiunii și activitatea din fundal."""
@@ -405,6 +455,51 @@ class FereastraPrincipala(tk.Tk):
         self.date_viitoare = None
         self.panou_predictii.goleste()
         self._redeseneaza()
+
+    # ----- Importul, exportul și jurnalul -----
+
+    def _importa_seria(self):
+        """Încarcă o serie istorică dintr-un fișier CSV sau JSON ales de utilizator."""
+        cale = filedialog.askopenfilename(
+            parent=self, title="Importă date dintr-un fișier",
+            initialdir=configurare.DIRECTOR_EXEMPLE,
+            filetypes=[("Fișiere CSV și JSON", "*.csv *.json")],
+        )
+        # Fereastra de alegere a fost închisă fără alegerea unui fișier
+        if len(cale) == 0:
+            return
+        serie = self.stocare.citeste_serie(cale)
+        # Seria importată nu aparține niciunei categorii, deci niciun rând nu rămâne selectat
+        for categorie in self.tabele:
+            self.tabele[categorie].deselecteaza()
+        self.categorie_curenta = None
+        self.simbol_curent = os.path.basename(cale)
+        self.titlu_curent = f"Serie importată: {self.simbol_curent}"
+        self.serie_curenta = serie
+        self.stocare.scrie_jurnal(f"Serie importată din {cale} (valori: {len(serie)})")
+        self._afiseaza_seria()
+
+    def _exporta_seria(self):
+        """Salvează istoricul elementului afișat într-un fișier CSV sau JSON."""
+        if self.serie_curenta is None:
+            messagebox.showinfo("Export", MESAJ_FARA_DATE, parent=self)
+            return
+        # Dacă numele ales nu are extensie, fereastra de salvare adaugă „.csv”
+        cale = filedialog.asksaveasfilename(
+            parent=self, title="Exportă datele", defaultextension=".csv",
+            filetypes=[("Fișier CSV", "*.csv"), ("Fișier JSON", "*.json")],
+        )
+        # Fereastra de alegere a fost închisă fără alegerea unui fișier
+        if len(cale) == 0:
+            return
+        self.stocare.scrie_serie(cale, self.serie_curenta)
+        self.stocare.scrie_jurnal(f"{self.titlu_curent}: serie exportată în {cale}")
+        text = f"Seria a fost exportată în {cale} (valori: {len(self.serie_curenta)})."
+        messagebox.showinfo("Export", text, parent=self)
+
+    def _deschide_jurnalul(self):
+        """Deschide fereastra cu jurnalul de activitate."""
+        FereastraJurnal(self, self.stocare)
 
     def _inchide(self):
         """Oprește sarcinile din fundal și închide aplicația."""
