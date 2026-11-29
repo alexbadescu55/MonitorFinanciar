@@ -1,16 +1,144 @@
 # Monitor Financiar
 
-Monitor Financiar este o aplicație desktop scrisă în Python pentru urmărirea cotațiilor acțiunilor,
-cursurilor valutare și prețurilor criptomonedelor, împreună cu grafice, indicatori și predicții.
+Monitor Financiar este o aplicație scrisă în Python care urmărește cotațiile acțiunilor, cursurile
+valutare și prețurile criptomonedelor. Datele sunt descărcate de la servicii web publice, salvate
+local și afișate sub formă de tabele, împreună cu grafice, indicatori financiari și predicții ale
+pieței.
+
+## Funcționalitățile principale
+
+- Afișarea cotațiilor curente pentru acțiunile a opt companii recunoscute la nivel mondial
+  (informații preluate de la Yahoo Finance), nouă cursuri valutare față de leu (Banca Națională a României)
+   și prețurile a opt criptomonede (CoinGecko). Toate datele sunt actualizate automat la fiecare cinci minute.
+- Generarea de grafice privind evoluția pieței pentru perioade variabile (una, trei, șase, douăsprezece luni).
+- Afișarea indicatorilor pentru perioada selectată: variația, minimul, maximul, media, randamentul zilnic mediu, volatilitatea zilnică și anuală, echivalentul în lei al prețurilor și tendința mediilor mobile.
+- Generarea de predicții ale pieței prin trei metode: numerică (NumPy), simbolică (SymPy) și prin simulare
+ (SimPy).
+- Păstrarea unui istoric local al datelor descărcate, pentru afișarea lor chiar și în lipsa conexiunii la
+ internet.
+- Importul și exportul datelor din/în fișiere CSV și JSON.
+- Salvarea fiecărui eveniment/eroare într-un fișier jurnal (log file), afișat într-o fereastră separată.
 
 ## Instalare și rulare
+
+Pentru a rula aplicația, este necesară rularea scriptului 'porneste.sh', care creează un mediu virtual
+Python, instalează bibliotecile necesare și pornește aplicația:
 
 ```bash
 ./porneste.sh
 ```
 
-## Structură planificată
+## Utilizare
 
-- `aplicatie_financiara/achizitie_date/` – descărcarea datelor web și stocarea locală
-- `aplicatie_financiara/procesare_predictie/` – calculul indicatorilor și predicțiile pieței
-- `aplicatie_financiara/interfata_grafica/` – interfața desktop Tkinter și graficele matplotlib
+1. Selectarea unui rând din tabel afișează graficul și indicatorii elementului selectat.
+   Tab-urile „Acțiuni”, „Cursuri valutare” și „Criptomonede” schimbă categoria datelor afișate.
+
+2. Cu ajutorul listei „Perioadă”, se alege intervalul analizat, iar caseta „Medii mobile” afișează sau
+   ascunde mediile mobile.
+
+3. Prin apăsarea butonului „Generează predicții”, se calculează estimările pentru orizontul ales,
+   între 7 și 90 de zile de tranzacționare. Orizontul nu poate depăși numărul de valori din perioadă.
+
+4. Opțiunea „Actualizează datele” descarcă ultimele cotații și completează istoricul local al elementului afișat.
+
+5. Butoanele „Importă date dintr-un fișier” și „Exportă datele” gestionează fișierele CSV și JSON pentru încărcarea și salvarea datelor financiare.
+
+6. Secțiunea „Jurnal” deschide o fereastră care arată evenimentele și erorile înregistrate de aplicație.
+
+## Datele salvate local
+
+Datele descărcate sunt păstrate în directorul `date/istoric`, creat la prima rulare:
+
+- `cotatii_<categorie>.json` – ultimele cotații ale unei categorii;
+- `istoric_<categorie>_<simbol>.csv` – istoricul unui element, completat la fiecare descărcare.
+
+Fără internet, aplicația afișează datele din aceste fișiere și arată data la care au fost salvate.
+Evenimentele și erorile sunt scrise în fișierul `date/jurnal.txt`.
+
+## Formatul fișierelor pentru import și export
+
+O serie de date specifică unui element financiar este un șir de înregistrări care conțin,
+câmpurile `data` (în formatul `AAAA-LL-ZZ`) și `pret`(număr real).
+Înregistrările sunt ordonate cronologic, de la cea mai veche până la cea mai recentă.
+
+Fișierele CSV și JSON pentru 'import' și 'export' au următoarea structură:
+
+```text
+data,pret
+2026-01-05,5.0905
+2026-01-08,5.0871
+```
+
+```json
+[
+    {"data": "2026-01-05", "pret": 5.0905},
+    {"data": "2026-01-08", "pret": 5.0871}
+]
+```
+
+Utilizatorul poate alege formatul fișierului pentru 'import' sau 'export'.
+
+## Metodele de predicție ale pieței
+
+Toate estimările pornesc de la ultima valoare cunoscută.
+
+- **Trend recent amortizat (NumPy)** – continuă în viitor media ponderată a variațiilor
+  zilnice, în care cele recente contează mai mult, cu pași tot mai mici.
+- **Trend liniar (SymPy)** – determină simbolic, prin metoda celor mai mici pătrate,
+  dreapta care aproximează cel mai bine prețurile, apoi rezolvă ecuația ei pentru a afla
+  în câte zile prețul s-ar modifica cu 5%.
+- **Simulare (SimPy)** – rulează 1000 de scenarii, fiecare cu două procese: unul
+  modifică zilnic prețul cu o variație aleatoare, celălalt produce, la intervale
+  aleatoare, șocuri alese dintre cele mai mari variații ale perioadei. Sunt afișate
+  scenariul median și intervalul în care se află 90% dintre scenarii.
+
+## Arhitectura
+
+```
+main.py                     punctul de pornire ale aplicației
+porneste.sh                 pregătește mediul virtual și pornește aplicația
+aplicatie_financiara/       pachetul rădăcină
+├── configurare.py          elementele financiare urmărite, fișierele locale, parametrii
+├── achizitie_date/         componenta de achiziție și stocare a datelor
+│   ├── api_client.py       descărcarea datelor prin HTTP
+│   └── stocare.py          fișierele locale, importul, exportul, jurnalul
+├── procesare_predictie/    componenta de procesare și predicție
+│   ├── procesare.py        combinarea datelor, medii mobile, indicatori
+│   └── predictor.py        cele trei metode de predicție
+└── interfata_grafica/      componenta de interfață grafică
+    ├── interfata.py        fereastra principală și fereastra jurnalului
+    ├── panouri.py          tabelul de cotații, indicatorii
+    ├── grafice.py          graficul matplotlib
+    ├── formatare.py        afișarea valorilor numerice
+    └── stil.py             culorile, fonturile și stilul ferestrelor
+date/exemple/               exemple de fișiere pentru import
+```
+
+Componentele aplicației sunt independente, comunicând între ele prin liste și dicționare
+care conțin datele necesare.
+
+Aplicația folosește următoarele biblioteci:
+- `Tkinter` (interfața grafică)
+- `requests` (cererile HTTP)
+- `pandas` și `NumPy` (calculul indicatorilor)
+- `SymPy` și `SimPy` (simularea și predicțiile pieței)
+- `matplotlib` (graficul).
+
+## Programarea asincronă
+
+Descărcarea datelor și calculul predicțiilor rulează în fire de execuție separate, prin
+`ThreadPoolExecutor.submit` din modulul `concurrent.futures`, pentru rularea asincronă a funcțiilor.
+
+## Testare și depanare
+
+Aplicația a fost testată în mai multe scenarii, pentru a verifica funcționalitatea și comportamentul:
+
+1. Pornire cu internet: tabelele se completează cu date și graficele sunt generate.
+2. Alegerea elementelor din fiecare categorie și schimbarea perioadei.
+3. Selectarea predicțiilor pe mai multe orizonturi.
+4. Pornire fără internet, după o rulare reușită: apar datele salvate local.
+5. Pornire fără internet, după ștergerea directorului `date/istoric`: în locul datelor
+   apar mesaje de eroare.
+6. Importul fișierelor din `date/exemple` și exportul diferitelor serii de date în formatele disponibile.
+
+Fereastra „Jurnal” (fișierul `date/jurnal.txt`) a fost folosită pentru scenariu, înregistrând evenimentele și erorile apărute.
