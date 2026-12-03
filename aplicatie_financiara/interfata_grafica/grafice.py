@@ -65,10 +65,12 @@ class PanouGrafic(ttk.Frame):
         self._incepe_desenul()
         self.zecimale_axa = zecimale_pret(max(analiza["preturi"]))
         date = transforma_date(analiza["date"])
+
         # zorder mai mare înseamnă că linia prețului este desenată peste celelalte
         self.axe.plot(
             date, analiza["preturi"], color=CULORI["pret"], linewidth=1.8, zorder=3, label="Preț"
         )
+
         if cu_medii:
             self.axe.plot(
                 date, analiza["medie_scurta"], color=CULORI["medie_scurta"], linewidth=1.3,
@@ -78,8 +80,10 @@ class PanouGrafic(ttk.Frame):
                 date, analiza["medie_lunga"], color=CULORI["medie_lunga"], linewidth=1.3,
                 label=f"Medie mobilă pe {text_zile(configurare.FEREASTRA_LUNGA)}",
             )
+
         if predictii is not None:
             self._deseneaza_predictii(date[-1], date_viitoare, predictii)
+
         # Punctul care marchează ultima valoare cunoscută
         self.axe.plot(
             date[-1], analiza["preturi"][-1], "o", color=CULORI["pret"], markersize=7,
@@ -93,6 +97,7 @@ class PanouGrafic(ttk.Frame):
         if predictii is not None:
             ultima_zi = datetime.date.fromisoformat(date_viitoare[-1])
         self._pune_reperele_datelor(date[0], ultima_zi)
+
         if cu_medii or predictii is not None:
             # Legenda este așezată sub grafic, în afara zonei cu date
             self.figura.legend(
@@ -114,14 +119,17 @@ class PanouGrafic(ttk.Frame):
             zile, predictii["simulare_limita_jos"], predictii["simulare_limita_sus"],
             color=CULORI["simulare"], alpha=0.12, linewidth=0, label="Simulare: 90% din scenarii",
         )
+
         self.axe.plot(
             zile, predictii["simulare_median"], color=CULORI["simulare"], linewidth=1.6,
             linestyle="--", label="Simulare: mediană",
         )
+
         self.axe.plot(
             zile, predictii["trend_liniar"], color=CULORI["trend_liniar"], linewidth=1.6,
             linestyle="--", label="Trend liniar",
         )
+
         self.axe.plot(
             zile, predictii["trend_recent"], color=CULORI["trend_recent"], linewidth=1.6,
             linestyle="--", label="Trend recent",
@@ -152,5 +160,5 @@ class PanouGrafic(ttk.Frame):
         self.axe.set_xticks(repere)
 
     def _eticheta_pret(self, valoare, pozitie):
-        """Scrie o valoare de pe axa verticală; matplotlib transmite și poziția ei, nefolosită."""
+        """Scrie o valoare de pe axa verticală"""
         return text_numar(valoare, self.zecimale_axa)

@@ -19,7 +19,7 @@ ZILE_CALENDAR_PE_AN = 365
 
 
 def contine_weekend(zile):
-    """Spune dacă printre zilele primite (texte AAAA-LL-ZZ) există sâmbete sau duminici."""
+    """Verifică dacă printre zilele primite (texte AAAA-LL-ZZ) există sâmbete sau duminici."""
     for zi in zile:
         # weekday() întoarce 5 pentru sâmbătă și 6 pentru duminică
         if datetime.date.fromisoformat(zi).weekday() >= 5:
@@ -41,8 +41,7 @@ class ProcesorDate:
         """Adaugă fiecărei cotații variația procentuală față de prețul anterior."""
         tabel = pd.DataFrame(cotatii)
         diferenta = tabel["pret"] - tabel["pret_anterior"]
-        # Variația este rotunjită cum apare în tabel, ca săgeata și culoarea să corespundă
-        # numărului afișat
+        # Fiecare variație este rotunjită la două zecimale
         tabel["variatie"] = (diferenta / tabel["pret_anterior"] * 100).round(2)
         return tabel.to_dict("records")
 
@@ -50,10 +49,13 @@ class ProcesorDate:
         """Rezumă o categorie: câte elemente cresc, câte scad și care sunt extremele."""
         tabel = pd.DataFrame(cotatii)
         variatii = tabel["variatie"]
-        # O comparație dă True sau False pentru fiecare cotație, iar sum() numără valorile True
+        # O comparație are ca rezultat True sau False pentru fiecare cotație,
+        # iar sum() numără valorile True
+        in_crestere = variatii > 0
+        in_scadere = variatii < 0
         return {
-            "in_crestere": int((variatii > 0).sum()),
-            "in_scadere": int((variatii < 0).sum()),
+            "in_crestere": int(in_crestere.sum()),
+            "in_scadere": int(in_scadere.sum()),
             "variatie_medie": float(variatii.mean()),
             "cel_mai_bun": tabel.loc[variatii.idxmax(), "simbol"],
             "cel_mai_slab": tabel.loc[variatii.idxmin(), "simbol"],
@@ -83,10 +85,13 @@ class ProcesorDate:
         # Mediile mobile se calculează pe toată seria, înainte de alegerea perioadei
         tabel["medie_scurta"] = tabel["pret"].rolling(self.fereastra_scurta).mean()
         tabel["medie_lunga"] = tabel["pret"].rolling(self.fereastra_lunga).mean()
+
         ultima_zi = datetime.date.fromisoformat(serie[-1]["data"])
         limita = (ultima_zi - datetime.timedelta(days=zile_perioada)).isoformat()
         # Rămân doar zilele din perioadă; datele AAAA-LL-ZZ pot fi comparate direct ca texte
-        tabel = tabel[tabel["data"] >= limita]
+        in_perioada = tabel["data"] >= limita
+        tabel = tabel[in_perioada]
+
         return {
             "date": tabel["data"].tolist(),
             "preturi": tabel["pret"].tolist(),
@@ -131,8 +136,8 @@ class ProcesorDate:
         }
 
     def date_viitoare(self, zile, numar_zile):
-        """Întoarce datele următoarelor zile de tranzacționare, după ultima zi din listă."""
-        # Dacă seria conține zile de weekend, piața este deschisă zilnic (criptomonede)
+        """Întoarce datele celor numar_zile zile de tranzacționare de după ultima zi din listă."""
+        # Dacă seria conține zile de weekend, înseamnă că piața este deschisă zilnic (criptomonede)
         piata_zilnica = contine_weekend(zile)
         zi = datetime.date.fromisoformat(zile[-1])
         rezultat = []

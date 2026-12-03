@@ -81,7 +81,9 @@ class ClientApi:
         cotatii = []
         for simbol in configurare.ELEMENTE["actiuni"]:
             serie = self._serie_yahoo(simbol, "5d")
-            cotatii.append(self._cotatie("actiuni", simbol, serie[-1]["pret"], serie[-2]["pret"]))
+            pret = serie[-1]["pret"]
+            pret_anterior = serie[-2]["pret"]
+            cotatii.append(self._cotatie("actiuni", simbol, pret, pret_anterior))
         return cotatii
 
     def _serie_yahoo(self, simbol, perioada):
@@ -92,9 +94,11 @@ class ClientApi:
         preturi = rezultat["indicators"]["quote"][0]["close"]
         valori = {}
         for pozitie in range(len(momente)):
+            pret = preturi[pozitie]
             # În zilele fără tranzacții, prețul lipsește din răspuns
-            if preturi[pozitie] is not None:
-                valori[data_din_secunde(momente[pozitie])] = preturi[pozitie]
+            if pret is not None:
+                data = data_din_secunde(momente[pozitie])
+                valori[data] = pret
         return construieste_serie(valori)
 
     # ----- Cursuri valutare: Banca Națională a României (răspuns XML) -----
@@ -108,10 +112,9 @@ class ClientApi:
         cursuri_anterioare = cursuri[zile[-2]]
         cotatii = []
         for simbol in configurare.ELEMENTE["valute"]:
-            cotatie = self._cotatie(
-                "valute", simbol, cursuri_curente[simbol], cursuri_anterioare[simbol]
-            )
-            cotatii.append(cotatie)
+            pret = cursuri_curente[simbol]
+            pret_anterior = cursuri_anterioare[simbol]
+            cotatii.append(self._cotatie("valute", simbol, pret, pret_anterior))
         return cotatii
 
     def _istoric_valuta(self, simbol):
@@ -129,18 +132,18 @@ class ClientApi:
         """Extrage cursurile dintr-un document XML al BNR, sub forma {data: {valuta: curs}}."""
         cursuri = {}
         radacina = ET.fromstring(continut_xml)
-        for element in radacina.iter():
-            # Fiecare element „Cube” conține cursurile publicate într-o zi
-            if element.tag.endswith("Cube"):
+        for nod in radacina.iter():
+            # Fiecare nod „Cube” conține cursurile valutare publicate într-o zi
+            if nod.tag.endswith("Cube"):
                 cursuri_zi = {}
-                for rata in element:
+                for rata in nod:
                     curs = float(rata.text)
                     # Unele cursuri sunt publicate pentru 100 de unități (de exemplu, HUF)
                     multiplicator = rata.get("multiplier")
                     if multiplicator is not None:
                         curs = curs / int(multiplicator)
                     cursuri_zi[rata.get("currency")] = curs
-                cursuri[element.get("date")] = cursuri_zi
+                cursuri[nod.get("date")] = cursuri_zi
         return cursuri
 
     # ----- Criptomonede: CoinGecko (răspuns JSON) -----
@@ -150,9 +153,11 @@ class ClientApi:
         identificatori = ",".join(configurare.ID_COINGECKO.values())
         parametri = {"vs_currency": "usd", "ids": identificatori}
         raspuns = self._cere(URL_COINGECKO + "coins/markets", parametri)
+
         monede = {}
         for moneda in raspuns.json():
             monede[moneda["id"]] = moneda
+
         cotatii = []
         for simbol in configurare.ELEMENTE["cripto"]:
             moneda = monede[configurare.ID_COINGECKO[simbol]]
@@ -169,7 +174,8 @@ class ClientApi:
         valori = {}
         for punct in raspuns.json()["prices"]:
             # Fiecare punct are forma [moment în milisecunde, preț]
-            valori[data_din_secunde(punct[0] / 1000)] = punct[1]
+            data = data_din_secunde(punct[0] / 1000)
+            valori[data] = punct[1]
         return construieste_serie(valori)
 
     # ----- Metode ajutătoare -----
@@ -179,7 +185,7 @@ class ClientApi:
         raspuns = requests.get(
             adresa, params=parametri, headers=self.antete, timeout=self.timp_asteptare
         )
-        # Un cod de eroare primit de la server (de exemplu 404) este transformat în excepție
+        # Un cod de eroare primit de la server este transformat în excepție
         raspuns.raise_for_status()
         return raspuns
 

@@ -1,6 +1,6 @@
-# Răspunsuri reale ale serviciilor web
+# Răspunsuri serviciilor web
 
-Fișierele din acest director sunt răspunsuri reale ale celor trei servicii web, cu cererile pe care le face aplicația. Ele arată din ce documente își extrage aplicația datele. Aplicația nu salvează aceste răspunsuri: le citește în memorie și păstrează doar valorile de care are nevoie (în `date/istoric`).
+Fișierele din acest director sunt răspunsuri ale celor trei servicii web, cu cererile pe care le face aplicația. Ele arată din ce documente își extrage aplicația datele. Aplicația nu salvează aceste răspunsuri: le citește în memorie și păstrează doar valorile de care are nevoie (în `date/istoric`).
 
 ## 1. Acțiuni: `yahoo_actiune_AAPL.json`
 
@@ -27,9 +27,9 @@ aceeași structură, cu câte un `Cube` pentru fiecare zi bancară.
 Structura documentului:
 
 - `DataSet` conține `Header` (cine publică și data publicării) și `Body`;
-- în `Body` este câte un element `Cube` pentru fiecare zi, cu data în atributul `date`
+- în `Body` este câte un nod `Cube` pentru fiecare zi, cu data în atributul `date`
   (aici 10 zile, de la 16.11 la 27.11.2026);
-- într-un `Cube` este câte un element `Rate` pentru fiecare valută (aici 37): atributul
+- într-un `Cube` este câte un nod `Rate` pentru fiecare valută (aici 37): atributul
   `currency` este simbolul, iar textul este cursul în lei. Unele valute au și atributul
   `multiplier="100"`: cursul este pentru 100 de unități.
 

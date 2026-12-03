@@ -1,4 +1,4 @@
-"""Elementele interfeței care afișează date: tabelul de cotații, indicatorii și predicțiile."""
+"""Părțile interfeței care afișează date: tabelul de cotații, indicatorii și predicțiile."""
 
 from tkinter import ttk
 
@@ -88,16 +88,17 @@ class TabelCotatii(ttk.Frame):
             simbol = cotatie["simbol"]
             variatie = cotatie["variatie"]
             if variatie > 0:
-                text = "▲ " + text_variatie(variatie)
-                eticheta = "crestere"
+                variatie_afisata = "▲ " + text_variatie(variatie)
+                sens = "crestere"
             elif variatie < 0:
-                text = "▼ " + text_variatie(variatie)
-                eticheta = "scadere"
+                variatie_afisata = "▼ " + text_variatie(variatie)
+                sens = "scadere"
             else:
-                text = text_variatie(variatie)
-                eticheta = "neschimbat"
-            valori = [simbol, cotatie["denumire"], text_pret(cotatie["pret"]), text]
-            self.tabel.item(simbol, values=valori, tags=[eticheta])
+                variatie_afisata = text_variatie(variatie)
+                sens = "neschimbat"
+            valori = [simbol, cotatie["denumire"], text_pret(cotatie["pret"]), variatie_afisata]
+            self.tabel.item(simbol, values=valori, tags=[sens])
+
         text = (
             f"▲ {rezumat['in_crestere']} în creștere · ▼ {rezumat['in_scadere']} în scădere"
             f" · variație medie {text_variatie(rezumat['variatie_medie'])}\n"
@@ -193,6 +194,7 @@ class PanouPredictii(ttk.LabelFrame):
         self.tabel.heading("interval", text="Interval (90% din scenarii)", anchor="e")
         self.tabel.tag_configure("crestere", foreground=stil.CRESTERE)
         self.tabel.tag_configure("scadere", foreground=stil.SCADERE)
+
         for cheie, denumire in METODE:
             self.tabel.insert("", "end", iid=cheie, values=[denumire, "–", "–", "–"])
         self.tabel.pack(fill="x")
@@ -209,6 +211,7 @@ class PanouPredictii(ttk.LabelFrame):
             f"(peste {text_zile(numar_zile)} de tranzacționare)"
         )
         self.configure(text=titlu)
+
         interval = (
             f"{text_pret(predictii['simulare_limita_jos'][-1])} – "
             f"{text_pret(predictii['simulare_limita_sus'][-1])}"
@@ -218,15 +221,16 @@ class PanouPredictii(ttk.LabelFrame):
             pret = predictii[cheie][-1]
             # Variația este rotunjită cum apare în tabel, ca și culoarea să corespundă numărului
             variatie = round((pret - pret_curent) / pret_curent * 100, 2)
-            eticheta = "neschimbat"
+            sens = "neschimbat"
             if variatie > 0:
-                eticheta = "crestere"
+                sens = "crestere"
             elif variatie < 0:
-                eticheta = "scadere"
-            valori = [denumire, text_pret(pret), text_variatie(variatie), "–"]
+                sens = "scadere"
+            interval_afisat = "–"
             if cheie == "simulare_median":
-                valori[3] = interval
-            self.tabel.item(cheie, values=valori, tags=[eticheta])
+                interval_afisat = interval
+            valori = [denumire, text_pret(pret), text_variatie(variatie), interval_afisat]
+            self.tabel.item(cheie, values=valori, tags=[sens])
 
         ecuatie = text_ecuatie(predictii["ecuatie"])
         variatie_tinta = (predictii["tinta"] - pret_curent) / pret_curent * 100

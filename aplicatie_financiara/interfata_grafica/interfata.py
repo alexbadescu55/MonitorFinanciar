@@ -77,7 +77,7 @@ class FereastraPrincipala(tk.Tk):
         super().__init__(className="MonitorFinanciar")
         # Aceeași scară pe orice ecran (96 de puncte pe inch), ca Tk și matplotlib să coincidă
         self.tk.call("tk", "scaling", 96 / 72)
-        self.title("Monitor financiar – cotații și predicții")
+        self.title("Monitor Financiar – cotații și predicții")
         self.geometry("1280x700")
         self.minsize(1260, 690)
         stil.configureaza_stilul(self)
@@ -124,7 +124,7 @@ class FereastraPrincipala(tk.Tk):
         """Creează antetul cu titlul aplicației și butoanele principale."""
         antet = ttk.Frame(self, padding=(12, 10))
         antet.pack(fill="x")
-        ttk.Label(antet, text="Monitor financiar", style="Titlu.TLabel").pack(side="left")
+        ttk.Label(antet, text="Monitor Financiar", style="Titlu.TLabel").pack(side="left")
         # Butoanele așezate la dreapta apar de la dreapta spre stânga, în ordinea creării
         buton = ttk.Button(antet, text="Jurnal", command=self._deschide_jurnalul)
         buton.pack(side="right")
@@ -153,6 +153,7 @@ class FereastraPrincipala(tk.Tk):
         stanga = ttk.Frame(corp, width=stil.latime_text(63))
         stanga.pack(side="left", fill="y", padx=(0, 12))
         stanga.pack_propagate(False)
+
         self.caiet = ttk.Notebook(stanga)
         self.caiet.pack(fill="x")
         self.tabele = {}
@@ -161,6 +162,7 @@ class FereastraPrincipala(tk.Tk):
             self.caiet.add(tabel, text=configurare.CATEGORII[categorie])
             self.tabele[categorie] = tabel
         self.caiet.bind("<<NotebookTabChanged>>", self._la_schimbarea_tabului)
+
         self.panou_indicatori = PanouIndicatori(stanga)
         self.panou_indicatori.pack(fill="x", pady=(10, 0))
 
@@ -202,7 +204,7 @@ class FereastraPrincipala(tk.Tk):
         self.grafic = PanouGrafic(dreapta)
         self.grafic.pack(fill="both", expand=True)
 
-    # ----- Sarcinile din fundal (programare asincronă) -----
+    # ----- Sarcinile din fundal -----
 
     def _adauga_sarcina(self, sarcina):
         """Reține o sarcină pornită în fundal și afișează bara de progres."""
@@ -213,8 +215,12 @@ class FereastraPrincipala(tk.Tk):
     def _verifica_sarcini(self):
         """Verifică de zece ori pe secundă dacă prima sarcină din listă s-a încheiat."""
         self.after(100, self._verifica_sarcini)
-        if len(self.sarcini) == 0 or not self.sarcini[0]["viitor"].done():
+        if len(self.sarcini) == 0:
             return
+
+        if not self.sarcini[0]["viitor"].done():
+            return
+
         sarcina = self.sarcini.pop(0)
         if len(self.sarcini) == 0:
             self.bara_progres.stop()
@@ -273,6 +279,10 @@ class FereastraPrincipala(tk.Tk):
         categorie = sarcina["categorie"]
         try:
             cotatii = sarcina["viitor"].result()
+            moment = self.stocare.salveaza_cotatii(categorie, cotatii)
+            self.stocare.scrie_jurnal(f"{configurare.CATEGORII[categorie]}: cotații actualizate")
+            self._arata_starea(True)
+            self._afiseaza_cotatii(categorie, cotatii, f"Actualizate la {moment}")
         except EroareDescarcare as eroare:
             # Sub tabel rămâne scris că actualizarea nu a reușit, orice ar apărea apoi
             # în bara de stare
@@ -283,11 +293,6 @@ class FereastraPrincipala(tk.Tk):
             else:
                 sursa = f"Actualizare nereușită · date salvate la {moment}"
                 self._afiseaza_cotatii(categorie, cotatii, sursa)
-            return
-        moment = self.stocare.salveaza_cotatii(categorie, cotatii)
-        self.stocare.scrie_jurnal(f"{configurare.CATEGORII[categorie]}: cotații actualizate")
-        self._arata_starea(True)
-        self._afiseaza_cotatii(categorie, cotatii, f"Actualizate la {moment}")
 
     def _afiseaza_cotatii(self, categorie, cotatii, sursa):
         """Prelucrează cotațiile și le afișează în tabelul categoriei lor."""
@@ -315,6 +320,7 @@ class FereastraPrincipala(tk.Tk):
         """Afișează elementul ales: din memorie, dacă există, altfel îl descarcă."""
         if categorie == self.categorie_curenta and simbol == self.simbol_curent:
             return
+
         self.categorie_curenta = categorie
         self.simbol_curent = simbol
         self.titlu_curent = f"{configurare.ELEMENTE[categorie][simbol]} ({simbol})"
@@ -355,6 +361,7 @@ class FereastraPrincipala(tk.Tk):
         # Rezultatul este afișat doar dacă elementul este încă cel ales de utilizator
         if categorie != self.categorie_curenta or simbol != self.simbol_curent:
             return
+
         if serie is None:
             mesaj = (
                 f"Nu există date salvate pentru {self.titlu_curent}.\n"
@@ -362,6 +369,7 @@ class FereastraPrincipala(tk.Tk):
             )
             self.grafic.afiseaza_mesaj(mesaj)
             return
+
         self.serie_curenta = serie
         self._afiseaza_seria()
 
@@ -372,16 +380,20 @@ class FereastraPrincipala(tk.Tk):
         zile_perioada = configurare.PERIOADE[self.lista_perioade.get()]
         self.analiza = self.procesor.analizeaza(self.serie_curenta, zile_perioada)
         indicatori = self.analiza["indicatori"]
+
         # Pentru prețurile în dolari este calculat și echivalentul în lei, la cursul BNR
         indicatori["pret_in_lei"] = math.nan
-        if self.categorie_curenta in configurare.CATEGORII_IN_DOLARI and "valute" in self.cotatii:
+        categorie_in_dolari = self.categorie_curenta in configurare.CATEGORII_IN_DOLARI
+        if categorie_in_dolari and "valute" in self.cotatii:
             indicatori["pret_in_lei"] = self.procesor.pret_in_lei(
                 indicatori["ultima_valoare"], self.cotatii["valute"]
             )
+
         zile = self.analiza["date"]
         self.panou_indicatori.afiseaza(indicatori, zile[0], zile[-1])
-        # Predicțiile vechi sunt șterse, iar graficul este redesenat cu analiza nouă
+        # Predicțiile vechi nu se mai potrivesc cu analiza nouă
         self._sterge_predictiile()
+        self._redeseneaza()
 
     def _la_schimbarea_perioadei(self, eveniment):
         """Când se alege altă perioadă, analiza este refăcută."""
@@ -392,6 +404,8 @@ class FereastraPrincipala(tk.Tk):
         """Redesenează graficul cu analiza curentă și cu predicțiile, dacă există."""
         if self.analiza is None:
             return
+
+        # O serie importată nu are categorie
         unitate = configurare.UNITATI.get(self.categorie_curenta, "Valoare")
         self.grafic.deseneaza(
             self.titlu_curent, unitate, self.analiza, self.cu_medii.get(),
@@ -405,8 +419,10 @@ class FereastraPrincipala(tk.Tk):
         if self.analiza is None:
             messagebox.showinfo("Predicții", MESAJ_FARA_DATE, parent=self)
             return
+
         numar_zile = int(self.lista_orizonturi.get())
         preturi = self.analiza["preturi"]
+
         # Orizontul nu poate fi mai lung decât numărul de valori din perioada analizată
         if numar_zile > len(preturi):
             mesaj = (
@@ -416,6 +432,7 @@ class FereastraPrincipala(tk.Tk):
             )
             messagebox.showinfo("Predicții", mesaj, parent=self)
             return
+
         self.panou_predictii.afiseaza_mesaj("Se calculează predicțiile…")
         viitor = self.executor.submit(self.predictor.genereaza_predictii, preturi, numar_zile)
         sarcina = {
@@ -431,13 +448,13 @@ class FereastraPrincipala(tk.Tk):
         # Predicțiile sunt ignorate dacă între timp s-a schimbat seria analizată
         if sarcina["analiza"] is not self.analiza:
             return
+
         numar_zile = sarcina["numar_zile"]
-        self.panou_predictii.goleste()
         self.predictii = sarcina["viitor"].result()
         self.date_viitoare = self.procesor.date_viitoare(self.analiza["date"], numar_zile)
-        self.panou_predictii.afiseaza(
-            self.predictii, self.analiza["preturi"][-1], self.date_viitoare[-1], numar_zile
-        )
+        pret_curent = self.analiza["preturi"][-1]
+        data_tinta = self.date_viitoare[-1]
+        self.panou_predictii.afiseaza(self.predictii, pret_curent, data_tinta, numar_zile)
         mesaj = (
             f"{self.titlu_curent}: predicții pe {text_zile(numar_zile)} de tranzacționare "
             f"(perioada {self.lista_perioade.get()}); {text_ecuatie(self.predictii['ecuatie'])}"
@@ -448,13 +465,13 @@ class FereastraPrincipala(tk.Tk):
     def _la_schimbarea_orizontului(self, eveniment):
         """Când se alege alt orizont, predicțiile afișate nu mai sunt valabile."""
         self._sterge_predictiile()
+        self._redeseneaza()
 
     def _sterge_predictiile(self):
-        """Șterge predicțiile afișate și redesenează graficul fără ele."""
+        """Șterge predicțiile din memorie și din panoul de predicții."""
         self.predictii = None
         self.date_viitoare = None
         self.panou_predictii.goleste()
-        self._redeseneaza()
 
     # ----- Importul, exportul și jurnalul -----
 
@@ -468,6 +485,7 @@ class FereastraPrincipala(tk.Tk):
         # Fereastra de alegere a fost închisă fără alegerea unui fișier
         if len(cale) == 0:
             return
+
         serie = self.stocare.citeste_serie(cale)
         # Seria importată nu aparține niciunei categorii, deci niciun rând nu rămâne selectat
         for categorie in self.tabele:
@@ -484,14 +502,16 @@ class FereastraPrincipala(tk.Tk):
         if self.serie_curenta is None:
             messagebox.showinfo("Export", MESAJ_FARA_DATE, parent=self)
             return
-        # Dacă numele ales nu are extensie, fereastra de salvare adaugă „.csv”
+
+        # Dacă numele ales nu are extensie, fereastra de salvare adaugă extensia tipului ales
         cale = filedialog.asksaveasfilename(
-            parent=self, title="Exportă datele", defaultextension=".csv",
+            parent=self, title="Exportă datele",
             filetypes=[("Fișier CSV", "*.csv"), ("Fișier JSON", "*.json")],
         )
         # Fereastra de alegere a fost închisă fără alegerea unui fișier
         if len(cale) == 0:
             return
+
         self.stocare.scrie_serie(cale, self.serie_curenta)
         self.stocare.scrie_jurnal(f"{self.titlu_curent}: serie exportată în {cale}")
         text = f"Seria a fost exportată în {cale} (valori: {len(self.serie_curenta)})."

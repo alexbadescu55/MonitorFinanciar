@@ -1,4 +1,4 @@
-"""Aspectul interfeței: culorile, fonturile și stilurile elementelor ttk."""
+"""Aspectul interfeței: culorile, fonturile și stilurile widgeturilor ttk."""
 
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -15,7 +15,7 @@ ACCENT_INCHIS = "#174ea6"
 CRESTERE = "#1a7f37"
 SCADERE = "#c62828"
 
-# Fonturile interfeței (aceeași familie ca textul din grafice)
+# Fonturile interfeței
 FAMILIE_FONT = "DejaVu Sans"
 FONT_TITLU = (FAMILIE_FONT, 16, "bold")
 FONT_ALDIN = (FAMILIE_FONT, 10, "bold")
@@ -28,7 +28,7 @@ def latime_text(numar_caractere):
 
 
 def configureaza_stilul(fereastra):
-    """Stabilește tema, fonturile și culorile elementelor din fereastră."""
+    """Stabilește tema, fonturile și culorile widgeturilor din fereastră."""
     for nume in ["TkDefaultFont", "TkTextFont", "TkHeadingFont"]:
         tkfont.nametofont(nume).configure(family=FAMILIE_FONT, size=10)
     inaltime_text = tkfont.nametofont("TkDefaultFont").metrics("linespace")
@@ -36,7 +36,7 @@ def configureaza_stilul(fereastra):
     fereastra.configure(background=FUNDAL)
     stil = ttk.Style(fereastra)
     stil.theme_use("clam")
-    # Culorile de bază, valabile pentru toate elementele
+    # Culorile de bază, valabile pentru toate widgeturile
     stil.configure(
         ".", background=FUNDAL, foreground=TEXT, bordercolor=BORDURA,
         lightcolor=FUNDAL, darkcolor=FUNDAL,

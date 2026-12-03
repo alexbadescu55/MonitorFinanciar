@@ -1,4 +1,4 @@
-"""Punctul de pornire al aplicației Monitor financiar."""
+"""Punctul de pornire al aplicației Monitor Financiar."""
 
 from aplicatie_financiara.interfata_grafica.interfata import FereastraPrincipala
 

@@ -35,9 +35,11 @@ class ScenariuPiata:
     def socuri_de_piata(self, mediu):
         """Proces SimPy: la intervale aleatoare apare o variație neobișnuit de mare."""
         while True:
-            # Până la următorul șoc trece un timp aleator, în medie zile_intre_socuri zile
-            yield mediu.timeout(random.expovariate(1 / self.zile_intre_socuri))
-            self.pret = self.pret * math.exp(random.choice(self.socuri))
+            # Până la următorul șoc trece un timp aleator, în medie, zile_intre_socuri zile
+            zile_pana_la_soc = random.expovariate(1 / self.zile_intre_socuri)
+            yield mediu.timeout(zile_pana_la_soc)
+            soc = random.choice(self.socuri)
+            self.pret = self.pret * math.exp(soc)
 
     def ruleaza(self, numar_zile):
         """Rulează simularea și întoarce prețul de la sfârșitul fiecărei zile."""
@@ -53,14 +55,13 @@ class Predictor:
     """Estimează evoluția viitoare a unui preț prin trei metode diferite."""
 
     def __init__(self):
-        # Metoda numerică: ponderea unei variații zilnice scade cu acest factor pentru
-        # fiecare zi de vechime, iar tendința se stinge cu factorul de amortizare
+        # Ponderea unei variații zilnice scade cu acest factor pentru fiecare
+        # zi de vechime, iar tendința se diminuează cu factorul de amortizare
         self.pondere_vechime = 0.95
         self.amortizare = 0.9
-        # Rezolvarea simbolică: variația (în procente) pentru care se caută ziua atingerii ei
         self.procent_tinta = 5
-        # Simularea: numărul de scenarii și procentul variațiilor zilnice socotite șocuri
         self.numar_scenarii = 1000
+        # Procentul variațiilor considerate șocuri
         self.procent_socuri = 5
 
     def genereaza_predictii(self, preturi, numar_zile):
@@ -73,14 +74,18 @@ class Predictor:
     # ----- Metoda numerică (NumPy) -----
 
     def trend_recent(self, preturi, numar_zile):
-        """Continuă variația zilnică medie din ultima perioadă, care se stinge treptat."""
+        """Continuă variația zilnică medie din ultima perioadă, care se diminuează treptat."""
         variatii = np.diff(preturi)
         # Medie ponderată: cu cât o variație este mai veche, cu atât contează mai puțin
         vechime = np.arange(len(variatii) - 1, -1, -1)
-        variatie_medie = np.average(variatii, weights=self.pondere_vechime ** vechime)
-        # Pasul fiecărei zile viitoare este mai mic decât cel al zilei dinaintea ei
-        pasi = variatie_medie * self.amortizare ** np.arange(1, numar_zile + 1)
-        valori = np.append(preturi[-1], preturi[-1] + np.cumsum(pasi))
+        ponderi = self.pondere_vechime ** vechime
+        variatie_medie = np.average(variatii, weights=ponderi)
+        # Pasul fiecărei zile viitoare este mai mic decât cel al zilei anterioare
+        factori_amortizare = self.amortizare ** np.arange(1, numar_zile + 1)
+        pasi = variatie_medie * factori_amortizare
+        pret_curent = preturi[-1]
+        preturi_viitoare = pret_curent + np.cumsum(pasi)
+        valori = np.append(pret_curent, preturi_viitoare)
         # Un preț nu poate fi negativ
         return np.maximum(valori, 0).tolist()
 
@@ -92,27 +97,33 @@ class Predictor:
         # Suma pătratelor diferențelor dintre dreapta a*zi + b și prețurile reale
         eroare = 0
         for zi in range(len(preturi)):
-            eroare = eroare + (a * zi + b - float(preturi[zi])) ** 2
+            diferenta = a * zi + b - preturi[zi]
+            eroare = eroare + diferenta ** 2
         # Eroarea este minimă acolo unde derivatele ei în raport cu a și b sunt zero
-        solutie = sympy.solve([sympy.diff(eroare, a), sympy.diff(eroare, b)], [a, b])
+        derivata_a = sympy.diff(eroare, a)
+        derivata_b = sympy.diff(eroare, b)
+        solutie = sympy.solve([derivata_a, derivata_b], [a, b])
         panta = solutie[a]
 
-        # Predicția pornește de la ultimul preț și urmează panta trendului (t = numărul de zile)
-        pret_curent = float(preturi[-1])
+        # Predicția pornește de la ultimul preț și urmează panta trendului
+        # (t reprezintă numărul de zile)
+        pret_curent = preturi[-1]
         predictie = pret_curent + panta * t
         valori = []
         for zi in range(numar_zile + 1):
-            valori.append(max(float(predictie.subs(t, zi)), 0.0))
+            pret_estimat = float(predictie.subs(t, zi))
+            valori.append(max(pret_estimat, 0.0))
 
         # Ecuația P(t) = țintă arată în câte zile se modifică prețul cu procentul-țintă
         if panta > 0:
             tinta = pret_curent * (1 + self.procent_tinta / 100)
         else:
             tinta = pret_curent * (1 - self.procent_tinta / 100)
-        radacini = sympy.solve(sympy.Eq(predictie, tinta), t)
+        ecuatie_tinta = sympy.Eq(predictie, tinta)
+        radacini = sympy.solve(ecuatie_tinta, t)
         zile_pana_la_tinta = math.ceil(float(radacini[0]))
 
-        # min=-12: și numerele foarte mici sunt scrise cu zecimale, nu în forma 1.1e-6
+        # Numerele foarte mici sunt scrise cu zecimale, nu în forma 1.1e-6
         ecuatie = "P(t) = " + sympy.sstr(sympy.N(predictie, 6), min=-12)
         return {
             "trend_liniar": valori,
@@ -127,6 +138,7 @@ class Predictor:
         """Rulează mai multe scenarii aleatoare și întoarce scenariul median și intervalul."""
         # Randamentul logaritmic zilnic: ln(prețul de azi / prețul de ieri)
         randamente = np.diff(np.log(preturi))
+
         # Șocurile sunt variațiile zilnice cele mai îndepărtate de medie
         abateri = np.abs(randamente - np.mean(randamente))
         prag = np.percentile(abateri, 100 - self.procent_socuri)
@@ -138,6 +150,7 @@ class Predictor:
                 socuri.append(float(randamente[pozitie]))
             else:
                 obisnuite.append(float(randamente[pozitie]))
+
         zile_intre_socuri = len(randamente) / len(socuri)
         randament_mediu = float(np.mean(obisnuite))
         # ddof=1: formula abaterii standard pentru un eșantion (împărțire la n - 1)
@@ -148,7 +161,7 @@ class Predictor:
         traiectorii = []
         for numar in range(self.numar_scenarii):
             scenariu = ScenariuPiata(
-                float(preturi[-1]), randament_mediu, volatilitate, socuri, zile_intre_socuri
+                preturi[-1], randament_mediu, volatilitate, socuri, zile_intre_socuri
             )
             traiectorii.append(scenariu.ruleaza(numar_zile))
         # Pentru fiecare zi: valoarea de mijloc și limitele între care se află 90% din scenarii

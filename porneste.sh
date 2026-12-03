@@ -3,7 +3,8 @@
 # Pornește aplicația Monitor Financiar.
 # La prima rulare creează mediul virtual și instalează bibliotecile necesare.
 # Pe Ubuntu, dacă biblioteca Tkinter lipsește, o instalează cu apt-get.
-# Cu opțiunea -c (./porneste.sh -c) doar șterge fișierele temporare ale aplicației, fără să o pornească.
+# Cu opțiunea -c (./porneste.sh -c) doar șterge fișierele temporare ale aplicației,
+# fără să o pornească.
 
 cd "$(dirname "$0")"
 
