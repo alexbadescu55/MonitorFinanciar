@@ -1,5 +1,9 @@
 # Monitor Financiar
 
+**Link GitHub:** https://github.com/alexbadescu55/MonitorFinanciar.git
+
+**Autor:** Bădescu-Singureanu D.S. Alexandru-Eduard (proiect realizat individual)
+
 Monitor Financiar este o aplicație scrisă în Python care urmărește cotațiile acțiunilor, cursurile
 valutare și prețurile criptomonedelor. Datele sunt descărcate de la servicii web publice, salvate
 local și afișate sub formă de tabele, împreună cu grafice, indicatori financiari și predicții ale
@@ -24,6 +28,19 @@ pieței.
 - Salvarea evenimentelor și a erorilor într-un fișier jurnal (log file), afișat
   într-o fereastră separată.
 
+## Limbaje și tehnologii folosite
+
+- `Python 3` (limbajul de programare în care este scrisă aplicația)
+- `Tkinter` (interfața grafică)
+- `requests` (cererile HTTP)
+- `pandas` și `NumPy` (calculul indicatorilor)
+- `SymPy` și `SimPy` (simularea și predicțiile pieței)
+- `matplotlib` (graficul)
+- modulele standard `json`, `csv` și `xml.etree.ElementTree` (fișierele locale și datele primite)
+- `concurrent.futures` (rularea în fundal)
+- `Bash` și `virtualenv` (scriptul de pornire și mediul virtual)
+- `Git` (versionarea codului).
+
 ## Instalare și rulare
 
 Pentru a rula aplicația, este necesară rularea scriptului `porneste.sh`, care creează un mediu
@@ -36,7 +53,7 @@ virtual Python, instalează bibliotecile necesare și pornește aplicația:
 ## Utilizare
 
 1. Selectarea unui rând din tabel afișează graficul și indicatorii elementului selectat.
-   Taburile „Acțiuni”, „Cursuri valutare” și „Criptomonede” schimbă categoria datelor afișate.
+   Tab-urile „Acțiuni”, „Cursuri valutare” și „Criptomonede” schimbă categoria datelor afișate.
 
 2. Cu ajutorul listei „Perioadă”, se alege intervalul analizat, iar caseta „Medii mobile” afișează
    sau ascunde mediile mobile.
@@ -61,8 +78,8 @@ Datele descărcate sunt păstrate în directorul `date/istoric`, creat la prima 
 - `cotatii_<categorie>.json` – ultimele cotații ale unei categorii;
 - `istoric_<categorie>_<simbol>.csv` – istoricul unui element, completat la fiecare descărcare.
 
-Fără internet, aplicația afișează datele din aceste fișiere și arată data la care au fost salvate.
-Evenimentele și erorile sunt scrise în fișierul `date/jurnal.txt`.
+Fără internet, aplicația afișează informațiile din aceste fișiere și arată data la care au fost
+salvate. Evenimentele și erorile sunt scrise în fișierul `date/jurnal.txt`.
 
 ## Formatul fișierelor pentru import și export
 
@@ -103,7 +120,7 @@ Toate estimările pornesc de la ultima valoare cunoscută.
 
 ## Arhitectura
 
-```
+```text
 main.py                     punctul de pornire al aplicației
 porneste.sh                 pregătește mediul virtual și pornește aplicația
 aplicatie_financiara/       pachetul rădăcină
@@ -126,22 +143,15 @@ date/exemple/               exemple de fișiere pentru import
 Componentele aplicației sunt independente, comunicând între ele prin liste și dicționare
 care conțin datele necesare.
 
-Aplicația folosește următoarele biblioteci:
-
-- `Tkinter` (interfața grafică)
-- `requests` (cererile HTTP)
-- `pandas` și `NumPy` (calculul indicatorilor)
-- `SymPy` și `SimPy` (simularea și predicțiile pieței)
-- `matplotlib` (graficul).
-
 ## Programarea asincronă
 
 Descărcarea datelor și calculul predicțiilor rulează în fire de execuție separate, prin
-`ThreadPoolExecutor.submit` din modulul `concurrent.futures`, pentru rularea asincronă a funcțiilor.
+`ThreadPoolExecutor.submit` din modulul `concurrent.futures`, pentru
+executarea asincronă a funcțiilor.
 
 ## Testare și depanare
 
-Aplicația a fost testată în mai multe scenarii, pentru a verifica
+Aplicația a fost testată manual în mai multe scenarii, pentru a verifica
 funcționalitatea și comportamentul:
 
 1. Pornire cu internet: tabelele se completează cu date și graficele sunt generate.
@@ -155,3 +165,30 @@ funcționalitatea și comportamentul:
 
 Fereastra „Jurnal” (fișierul `date/jurnal.txt`) a fost folosită pentru aceste scenarii, înregistrând
 evenimentele și erorile apărute.
+
+## Dificultăți întâmpinate și soluții
+
+- **Blocarea interfeței.** Descărcarea datelor și calculul predicțiilor durează câteva secunde,
+  timp în care interfața este inactivă. Pentru a preveni această problemă, ele rulează în fundal,
+  folosind un fir de execuție separat.
+- **Trei servicii cu formate diferite.** Yahoo Finance trimite răspunsurile în format JSON, cu
+  momentele de timp exprimate în secunde, BNR folosește formatul XML, cu unele cursuri valutare
+  publicate pentru 100 de unități, iar CoinGecko trimite răspunsurile în format JSON, cu momentele
+  istoricului exprimate în milisecunde. Pentru fiecare serviciu folosit, am definit câte o metodă
+  care aduce datele la aceeași formă, o listă de înregistrări având câmpurile `data` și `pret`.
+- **Lipsa conexiunii la internet.** Datele descărcate sunt salvate local, iar când descărcarea nu
+  reușește, aplicația afișează informațiile salvate, împreună cu data salvării.
+- **Variații foarte mici afișate greșit.** O variație de -0,003% apărea ca o scădere importantă în
+  interfața aplicației. Pentru a preveni această problemă, variațiile sunt rotunjite la două
+  zecimale înainte de alegerea semnului, a săgeții și a culorii de afișare.
+- **Dezvoltarea interfeței grafice.** Interfața grafică reprezintă peste jumătate din codul
+  aplicației: fereastra principală conține tab-urile cu tabele, graficul, indicatorii, predicțiile
+  și butoanele, care trebuie să încapă pe ecran și să funcționeze împreună. Pentru a o dezvolta, am
+  împărțit-o în mai multe module și am stabilit o dimensiune minimă a ferestrei principale, astfel
+  încât să fie vizibile toate widget-urile.
+
+## Dezvoltare individuală
+
+Proiectul a fost realizat individual de Bădescu-Singureanu D.S. Alexandru-Eduard,
+respectând documentația arhitecturală. Proiectul a fost făcut public pe GitHub la
+3 decembrie 2026, respectând termenul-limită de finalizare.
